@@ -1,5 +1,7 @@
 ﻿-- ORDER ENTRY – Phần E, Microsoft SQL Server
 -- Trong SSMS, chọn một database thử trống và chạy toàn bộ file một lần.
+-- Sau khi chạy, mở Messages, tìm “ĐO | PA0 | KH1” và đọc từng Q.
+-- Results chứa kết quả nghiệp vụ. Mỗi lần chạy lại từ đầu cần database thử trống.
 -- Bật Ctrl+M trước khi chạy để xem Actual Execution Plan.
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;
@@ -9,7 +11,14 @@ SET ARITHABORT ON;
 SET CONCAT_NULL_YIELDS_NULL ON;
 SET QUOTED_IDENTIFIER ON;
 SET NUMERIC_ROUNDABORT OFF;
-
+USE master;
+GO
+DROP DATABASE IF EXISTS LabIndexDB;
+GO
+CREATE DATABASE LabIndexDB;
+GO
+USE LabIndexDB;
+GO
 -- 1. Tạo các bảng danh mục
 CREATE TABLE dbo.Customer (
  CustomerIdentifier varchar(12) PRIMARY KEY,
@@ -20,16 +29,13 @@ CREATE TABLE dbo.Customer (
  CustomerZipCode varchar(12) NOT NULL, CustomerCreditRating char(1) NOT NULL
 );
 CREATE TABLE dbo.Credit_Card (
- CardNumber varchar(19) PRIMARY KEY, CustomerIdentifier varchar(12) NOT NULL,
- CardName nvarchar(100) NOT NULL, PreferredOption bit NOT NULL DEFAULT 0,
- UNIQUE (CustomerIdentifier, CardNumber),
- FOREIGN KEY (CustomerIdentifier) REFERENCES dbo.Customer(CustomerIdentifier)
+ CardNumber varchar(19) PRIMARY KEY, CardName nvarchar(100) NOT NULL
 );
 CREATE TABLE dbo.Advertised_Item (
  ItemNumber int PRIMARY KEY, ItemDescription nvarchar(150) NOT NULL,
  ItemDepartment varchar(12) NOT NULL, ItemWeight decimal(9,3) NOT NULL,
  ItemColor nvarchar(30) NOT NULL, ItemPrice decimal(12,2) NOT NULL,
- CHECK (ItemWeight >= 0 AND ItemPrice >= 0)
+ CHECK (ItemWeight > 0 AND ItemPrice >= 0)
 );
 CREATE TABLE dbo.Supplier (
  SupplierID int PRIMARY KEY, SupplierName nvarchar(100) NOT NULL UNIQUE,
@@ -45,8 +51,8 @@ CREATE TABLE dbo.SalesOrder (
  ShippingCity nvarchar(80) NOT NULL, ShippingState nvarchar(80) NOT NULL,
  ShippingZipCode varchar(12) NOT NULL, ShippingDate date NULL,
  CHECK (ShippingDate IS NULL OR ShippingDate >= OrderDate),
- FOREIGN KEY (CustomerIdentifier, CardNumber)
-   REFERENCES dbo.Credit_Card(CustomerIdentifier, CardNumber)
+ FOREIGN KEY (CustomerIdentifier) REFERENCES dbo.Customer(CustomerIdentifier),
+ FOREIGN KEY (CardNumber) REFERENCES dbo.Credit_Card(CardNumber)
 );
 CREATE TABLE dbo.Ordered_Item (
  ItemNumber int NOT NULL REFERENCES dbo.Advertised_Item(ItemNumber),
@@ -71,8 +77,7 @@ FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e;
 
 INSERT dbo.Customer SELECT CONCAT('KH',n), CONCAT(N'Khách ',n), '0900000000',
  N'12 Trần Phú', N'Huế', N'Huế', '53000','A' FROM #N WHERE n<=1000;
-INSERT dbo.Credit_Card SELECT CONCAT('TEST',n,'-',k), CONCAT('KH',n),
- CONCAT(N'Thẻ ',k), IIF(k=1 AND n<1000,1,0)
+INSERT dbo.Credit_Card SELECT CONCAT('TEST',n,'-',k), CONCAT(N'Thẻ ',k)
 FROM #N CROSS JOIN (VALUES(1),(2),(3)) s(k) WHERE n<=1000;
 INSERT dbo.Advertised_Item SELECT n, CONCAT(N'Sản phẩm ',n),'A',1,
  N'Trắng',100+n FROM #N WHERE n<=500;
@@ -93,82 +98,318 @@ INSERT dbo.Ordered_Item (ItemNumber,OrderNumber,QuantityOrdered,SellingPrice)
 SELECT i,n,k,100+i FROM #N CROSS JOIN (VALUES(1),(2),(3)) s(k)
 CROSS APPLY (VALUES(1+(n+k-2)%500)) v(i);
 GO
-CREATE PROCEDURE dbo.TestOrderEntry
- @c varchar(12), @o int, @i int
-AS
+
+CREATE PROCEDURE dbo.TestOriginal @c varchar(12), @o int, @i int AS
 BEGIN
- SET NOCOUNT ON;
-
--- 5. Năm truy vấn nghiệp vụ
+SET NOCOUNT ON;
 -- Q1
-SELECT COALESCE(SUM(d.QuantityOrdered*d.SellingPrice),0) AS TotalCost
+PRINT N'Q1 | Tổng tiền đơn';
+SELECT o.OrderNumber,o.CustomerIdentifier,COALESCE(SUM(d.QuantityOrdered*d.SellingPrice),0) AS OrderTotal
 FROM dbo.SalesOrder o LEFT JOIN dbo.Ordered_Item d ON d.OrderNumber=o.OrderNumber
-WHERE o.CustomerIdentifier=@c AND o.OrderNumber=@o
-GROUP BY o.OrderNumber;
-
+WHERE o.OrderNumber=@o AND o.CustomerIdentifier=@c GROUP BY o.OrderNumber,o.CustomerIdentifier;
 -- Q2
-SELECT MIN(PurchasePrice) AS MinPrice FROM dbo.Restock_Item
-WHERE ItemNumber=@i;
-
--- Q3
+PRINT N'Q2 | Giá cung ứng thấp nhất';
+SELECT a.ItemNumber,MIN(r.PurchasePrice) AS LowestPurchasePrice
+FROM dbo.Advertised_Item a LEFT JOIN dbo.Restock_Item r ON r.ItemNumber=a.ItemNumber
+WHERE a.ItemNumber=@i GROUP BY a.ItemNumber;
+-- Q3: chỉ biết các thẻ từng xuất hiện trên đơn.
+PRINT N'Q3 | Tất cả số thẻ';
 SELECT c.CustomerIdentifier, c.CustomerName, c.CustomerTelephoneNumber,
- c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
- c.CustomerZipCode, c.CustomerCreditRating, t.CardNumber
-FROM dbo.Customer c LEFT JOIN dbo.Credit_Card t
- ON t.CustomerIdentifier=c.CustomerIdentifier
-WHERE c.CustomerIdentifier=@c ORDER BY t.CardNumber;
-
--- Q4
+       c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
+       c.CustomerZipCode, c.CustomerCreditRating,x.CardNumber FROM dbo.Customer c
+LEFT JOIN (SELECT DISTINCT CustomerIdentifier,CardNumber FROM dbo.SalesOrder) x
+  ON x.CustomerIdentifier=c.CustomerIdentifier WHERE c.CustomerIdentifier=@c ORDER BY x.CardNumber;
+PRINT N'Q4 | Không áp dụng ở PA0: chưa lưu lựa chọn thẻ. Ghi N/A.';
+-- Q5: chỉ đếm được các thẻ đã dùng.
+PRINT N'Q5 | Số lần dùng từng thẻ';
 SELECT c.CustomerIdentifier, c.CustomerName, c.CustomerTelephoneNumber,
- c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
- c.CustomerZipCode, c.CustomerCreditRating, t.CardNumber, t.CardName
-FROM dbo.Customer c LEFT JOIN dbo.Credit_Card t
- ON t.CustomerIdentifier=c.CustomerIdentifier AND t.PreferredOption=1
-WHERE c.CustomerIdentifier=@c;
-
--- Q5
-SELECT c.CustomerIdentifier, c.CustomerName, c.CustomerTelephoneNumber,
- c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
- c.CustomerZipCode, c.CustomerCreditRating, t.CardNumber,
- (SELECT COUNT(*) FROM dbo.SalesOrder o
-  WHERE o.CustomerIdentifier=t.CustomerIdentifier
-	AND o.CardNumber=t.CardNumber) AS UseCount
-FROM dbo.Customer c LEFT JOIN dbo.Credit_Card t
- ON t.CustomerIdentifier=c.CustomerIdentifier
+       c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
+       c.CustomerZipCode, c.CustomerCreditRating,t.CardNumber,t.CardName,x.UsageCount FROM dbo.Customer c
+LEFT JOIN (SELECT CustomerIdentifier,CardNumber,COUNT_BIG(*) AS UsageCount FROM dbo.SalesOrder
+           GROUP BY CustomerIdentifier,CardNumber) x ON x.CustomerIdentifier=c.CustomerIdentifier
+LEFT JOIN dbo.Credit_Card t ON t.CardNumber=x.CardNumber
 WHERE c.CustomerIdentifier=@c ORDER BY t.CardNumber;
 END;
 GO
 
--- 6. So sánh trước và sau khi tạo chỉ mục
-PRINT N'A. Trước khi tạo chỉ mục bổ sung';
--- A. Chỉ có các chỉ mục phục vụ PK và UNIQUE
+PRINT N'PA0 – lược đồ gốc';
 SET STATISTICS IO OFF;
 SET STATISTICS TIME OFF;
-EXEC dbo.TestOrderEntry 'KH1',1,1 WITH RECOMPILE;
+PRINT N'Làm ấm – bỏ qua phần này khi ghi số liệu';
+EXEC dbo.TestOriginal 'KH1',1,1 WITH RECOMPILE;
+EXEC dbo.TestOriginal 'KH1000',1000,1 WITH RECOMPILE;
+
+PRINT N'ĐO | PA0 | KH1 | đơn 1 | hàng 1';
 SET STATISTICS IO ON;
 SET STATISTICS TIME ON;
-EXEC dbo.TestOrderEntry 'KH1',1,1 WITH RECOMPILE;
+EXEC dbo.TestOriginal 'KH1',1,1 WITH RECOMPILE;
 SET STATISTICS IO OFF;
 SET STATISTICS TIME OFF;
 
-PRINT N'B. Sau đây tạo 4 chỉ mục và đo lại';
--- B. Bổ sung chỉ mục theo tải truy vấn
-CREATE INDEX IX_Line_Order ON dbo.Ordered_Item(OrderNumber)
- INCLUDE (QuantityOrdered,SellingPrice);
-CREATE INDEX IX_Offer_Price ON dbo.Restock_Item(ItemNumber,PurchasePrice);
-CREATE UNIQUE INDEX UX_Card_Favorite ON dbo.Credit_Card(CustomerIdentifier)
- INCLUDE (CardNumber,CardName) WHERE PreferredOption=1;
-CREATE INDEX IX_Order_Card ON dbo.SalesOrder(CustomerIdentifier,CardNumber);
+PRINT N'ĐO | PA0 | KH1000 | đơn 1000 | hàng 1';
+SET STATISTICS IO ON;
+SET STATISTICS TIME ON;
+EXEC dbo.TestOriginal 'KH1000',1000,1 WITH RECOMPILE;
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
 GO
+
+ALTER TABLE dbo.Credit_Card ADD CustomerIdentifier varchar(12) NULL,
+ PreferredOption bit NOT NULL DEFAULT 0, UsageCount bigint NOT NULL DEFAULT 0 CHECK (UsageCount>=0);
+ALTER TABLE dbo.SalesOrder ADD OrderTotal decimal(28,2) NOT NULL DEFAULT 0 CHECK (OrderTotal>=0);
+ALTER TABLE dbo.Advertised_Item ADD LowestPurchasePrice decimal(12,2) NULL CHECK (LowestPurchasePrice>=0);
+GO
+
+-- Quyền sở hữu được nạp từ quy tắc tạo thẻ thử, kể cả thẻ chưa từng dùng.
+UPDATE t SET CustomerIdentifier=CONCAT('KH',n.n),
+ PreferredOption=IIF(s.k=1 AND n.n<1000,1,0)
+FROM #N n CROSS JOIN (VALUES(1),(2),(3)) s(k)
+JOIN dbo.Credit_Card t ON t.CardNumber=CONCAT('TEST',n.n,'-',s.k)
+WHERE n.n<=1000;
+ALTER TABLE dbo.Credit_Card ALTER COLUMN CustomerIdentifier varchar(12) NOT NULL;
+ALTER TABLE dbo.Credit_Card ADD FOREIGN KEY(CustomerIdentifier) REFERENCES dbo.Customer(CustomerIdentifier),
+ UNIQUE(CustomerIdentifier,CardNumber);
+ALTER TABLE dbo.SalesOrder ADD FOREIGN KEY(CustomerIdentifier,CardNumber)
+ REFERENCES dbo.Credit_Card(CustomerIdentifier,CardNumber);
+CREATE UNIQUE INDEX UX_Card_Favorite ON dbo.Credit_Card(CustomerIdentifier)
+ INCLUDE(CardNumber,CardName) WHERE PreferredOption=1;
+UPDATE o SET OrderTotal=COALESCE((SELECT SUM(d.QuantityOrdered*d.SellingPrice)
+ FROM dbo.Ordered_Item d WHERE d.OrderNumber=o.OrderNumber),0) FROM dbo.SalesOrder o;
+UPDATE a SET LowestPurchasePrice=(SELECT MIN(r.PurchasePrice) FROM dbo.Restock_Item r
+ WHERE r.ItemNumber=a.ItemNumber) FROM dbo.Advertised_Item a;
+UPDATE t SET UsageCount=(SELECT COUNT_BIG(*) FROM dbo.SalesOrder o WHERE o.CardNumber=t.CardNumber)
+ FROM dbo.Credit_Card t;
+GO
+
+CREATE TRIGGER dbo.TR_LineTotal ON dbo.Ordered_Item AFTER INSERT,UPDATE,DELETE AS
+BEGIN
+ SET NOCOUNT ON;
+ WITH Delta AS (
+   SELECT OrderNumber,QuantityOrdered*SellingPrice AS Amount FROM inserted
+   UNION ALL SELECT OrderNumber,-(QuantityOrdered*SellingPrice) FROM deleted
+ ), Net AS (
+   SELECT OrderNumber,SUM(Amount) AS Amount FROM Delta GROUP BY OrderNumber HAVING SUM(Amount)<>0
+ )
+ UPDATE t SET OrderTotal=t.OrderTotal+n.Amount FROM dbo.SalesOrder t JOIN Net n ON n.OrderNumber=t.OrderNumber;
+END;
+GO
+
+CREATE TRIGGER dbo.TR_CardUsage ON dbo.SalesOrder AFTER INSERT,UPDATE,DELETE AS
+BEGIN
+ SET NOCOUNT ON;
+ WITH Delta AS (
+   SELECT CardNumber,CAST(1 AS bigint) AS Amount FROM inserted
+   UNION ALL SELECT CardNumber,-(CAST(1 AS bigint)) FROM deleted
+ ), Net AS (
+   SELECT CardNumber,SUM(Amount) AS Amount FROM Delta GROUP BY CardNumber HAVING SUM(Amount)<>0
+ )
+ UPDATE t SET UsageCount=t.UsageCount+n.Amount FROM dbo.Credit_Card t JOIN Net n ON n.CardNumber=t.CardNumber;
+END;
+GO
+
+CREATE TRIGGER dbo.TR_OfferMin ON dbo.Restock_Item AFTER INSERT,UPDATE,DELETE AS
+BEGIN
+ SET NOCOUNT ON;
+ WITH Affected AS (SELECT ItemNumber FROM inserted UNION SELECT ItemNumber FROM deleted)
+ UPDATE a SET LowestPurchasePrice=(SELECT MIN(r.PurchasePrice)
+ FROM dbo.Restock_Item r WITH(UPDLOCK,HOLDLOCK) WHERE r.ItemNumber=a.ItemNumber)
+ FROM dbo.Advertised_Item a JOIN Affected x ON x.ItemNumber=a.ItemNumber;
+END;
+GO
+
+CREATE TRIGGER dbo.TR_LineDate ON dbo.Ordered_Item AFTER INSERT,UPDATE AS
+BEGIN
+ SET NOCOUNT ON;
+ 
+ IF EXISTS(SELECT 1 FROM inserted d JOIN dbo.SalesOrder o WITH(UPDLOCK,HOLDLOCK) ON o.OrderNumber=d.OrderNumber WHERE d.ShippingDate<o.OrderDate)
+ THROW 51001,N'Ngày gửi dòng hàng trước ngày đặt.',1;
+END;
+GO
+
+CREATE TRIGGER dbo.TR_OrderDate ON dbo.SalesOrder AFTER INSERT,UPDATE AS
+BEGIN
+ SET NOCOUNT ON;
+ IF NOT UPDATE(OrderDate) RETURN;
+ IF EXISTS(SELECT 1 FROM inserted o JOIN dbo.Ordered_Item d WITH(UPDLOCK,HOLDLOCK) ON d.OrderNumber=o.OrderNumber WHERE d.ShippingDate<o.OrderDate)
+ THROW 51001,N'Ngày gửi dòng hàng trước ngày đặt.',1;
+END;
+GO
+
+CREATE PROCEDURE dbo.TestAdjusted @c varchar(12), @o int, @i int AS
+BEGIN
+ SET NOCOUNT ON;
+ -- Q1
+ PRINT N'Q1 | Tổng tiền đơn';
+ SELECT OrderNumber,CustomerIdentifier,OrderTotal FROM dbo.SalesOrder
+ WHERE OrderNumber=@o AND CustomerIdentifier=@c;
+ -- Q2
+ PRINT N'Q2 | Giá cung ứng thấp nhất';
+ SELECT ItemNumber,LowestPurchasePrice FROM dbo.Advertised_Item WHERE ItemNumber=@i;
+ -- Q3
+ PRINT N'Q3 | Tất cả số thẻ';
+ SELECT c.CustomerIdentifier, c.CustomerName, c.CustomerTelephoneNumber,
+       c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
+       c.CustomerZipCode, c.CustomerCreditRating,t.CardNumber FROM dbo.Customer c LEFT JOIN dbo.Credit_Card t
+ ON t.CustomerIdentifier=c.CustomerIdentifier WHERE c.CustomerIdentifier=@c ORDER BY t.CardNumber;
+ -- Q4
+ PRINT N'Q4 | Thẻ yêu thích';
+ SELECT c.CustomerIdentifier, c.CustomerName, c.CustomerTelephoneNumber,
+       c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
+       c.CustomerZipCode, c.CustomerCreditRating,x.CardNumber,x.CardName
+FROM dbo.Customer c OUTER APPLY (
+ SELECT TOP (1) t.CardNumber,t.CardName FROM dbo.Credit_Card t
+ OUTER APPLY (SELECT MAX(o.OrderDate) AS LastUsed FROM dbo.SalesOrder o
+    WHERE o.CustomerIdentifier=t.CustomerIdentifier AND o.CardNumber=t.CardNumber) u
+ WHERE t.CustomerIdentifier=c.CustomerIdentifier
+ ORDER BY t.PreferredOption DESC,t.UsageCount DESC,u.LastUsed DESC,t.CardNumber
+) x WHERE c.CustomerIdentifier=@c;
+ -- Q5
+ PRINT N'Q5 | Số lần dùng từng thẻ';
+ SELECT c.CustomerIdentifier, c.CustomerName, c.CustomerTelephoneNumber,
+       c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
+       c.CustomerZipCode, c.CustomerCreditRating,t.CardNumber,t.CardName,t.UsageCount
+ FROM dbo.Customer c LEFT JOIN dbo.Credit_Card t ON t.CustomerIdentifier=c.CustomerIdentifier
+ WHERE c.CustomerIdentifier=@c ORDER BY t.CardNumber;
+END;
+GO
+
+CREATE PROCEDURE dbo.TestOptimized @c varchar(12), @o int, @i int AS
+BEGIN
+ SET NOCOUNT ON;
+ -- Q1
+ PRINT N'Q1 | Tổng tiền đơn';
+ SELECT OrderNumber,CustomerIdentifier,OrderTotal FROM dbo.SalesOrder
+ WHERE OrderNumber=@o AND CustomerIdentifier=@c;
+ -- Q2
+ PRINT N'Q2 | Giá cung ứng thấp nhất';
+ SELECT ItemNumber,LowestPurchasePrice FROM dbo.Advertised_Item WHERE ItemNumber=@i;
+ -- Q3
+ PRINT N'Q3 | Tất cả số thẻ';
+ SELECT c.CustomerIdentifier, c.CustomerName, c.CustomerTelephoneNumber,
+       c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
+       c.CustomerZipCode, c.CustomerCreditRating,t.CardNumber FROM dbo.Customer c LEFT JOIN dbo.Credit_Card t
+ ON t.CustomerIdentifier=c.CustomerIdentifier WHERE c.CustomerIdentifier=@c ORDER BY t.CardNumber;
+ -- Q4
+ PRINT N'Q4 | Thẻ yêu thích';
+ SELECT c.CustomerIdentifier, c.CustomerName, c.CustomerTelephoneNumber,
+       c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
+       c.CustomerZipCode, c.CustomerCreditRating,COALESCE(p.CardNumber,f.CardNumber) AS CardNumber,
+       COALESCE(p.CardName,f.CardName) AS CardName
+FROM dbo.Customer c LEFT JOIN dbo.Credit_Card p
+ ON p.CustomerIdentifier=c.CustomerIdentifier AND p.PreferredOption=1
+OUTER APPLY (
+ SELECT TOP (1) t.CardNumber,t.CardName FROM dbo.Credit_Card t
+ OUTER APPLY (SELECT TOP (1) o.OrderDate AS LastUsed FROM dbo.SalesOrder o
+   WHERE o.CustomerIdentifier=t.CustomerIdentifier AND o.CardNumber=t.CardNumber
+   ORDER BY o.OrderDate DESC) u
+ WHERE t.CustomerIdentifier=c.CustomerIdentifier AND p.CardNumber IS NULL
+ ORDER BY t.UsageCount DESC,u.LastUsed DESC,t.CardNumber
+) f WHERE c.CustomerIdentifier=@c;
+ -- Q5
+ PRINT N'Q5 | Số lần dùng từng thẻ';
+ SELECT c.CustomerIdentifier, c.CustomerName, c.CustomerTelephoneNumber,
+       c.CustomerStreetAddress, c.CustomerCity, c.CustomerState,
+       c.CustomerZipCode, c.CustomerCreditRating,t.CardNumber,t.CardName,t.UsageCount
+ FROM dbo.Customer c LEFT JOIN dbo.Credit_Card t ON t.CustomerIdentifier=c.CustomerIdentifier
+ WHERE c.CustomerIdentifier=@c ORDER BY t.CardNumber;
+END;
+GO
+
+PRINT N'PA1 – A/B, gồm chỉ mục duy nhất bảo đảm RB-02';
 SET STATISTICS IO OFF;
 SET STATISTICS TIME OFF;
-EXEC dbo.TestOrderEntry 'KH1',1,1 WITH RECOMPILE;
+PRINT N'Làm ấm – bỏ qua phần này khi ghi số liệu';
+EXEC dbo.TestAdjusted 'KH1',1,1 WITH RECOMPILE;
+EXEC dbo.TestAdjusted 'KH1000',1000,1 WITH RECOMPILE;
+
+PRINT N'ĐO | PA1 | KH1 | đơn 1 | hàng 1';
 SET STATISTICS IO ON;
 SET STATISTICS TIME ON;
-EXEC dbo.TestOrderEntry 'KH1',1,1 WITH RECOMPILE;
+EXEC dbo.TestAdjusted 'KH1',1,1 WITH RECOMPILE;
 SET STATISTICS IO OFF;
 SET STATISTICS TIME OFF;
 
--- Biên: KH1000 chưa chọn thẻ yêu thích (Q4).
-EXEC dbo.TestOrderEntry 'KH1000',1000,1;
+PRINT N'ĐO | PA1 | KH1000 | đơn 1000 | hàng 1';
+SET STATISTICS IO ON;
+SET STATISTICS TIME ON;
+EXEC dbo.TestAdjusted 'KH1000',1000,1 WITH RECOMPILE;
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
+GO
 
+CREATE INDEX IX_CreditCard_CustomerUsage ON dbo.Credit_Card(CustomerIdentifier,UsageCount DESC,CardNumber);
+CREATE INDEX IX_Order_CardCustomerDate ON dbo.SalesOrder(CardNumber,CustomerIdentifier,OrderDate DESC);
+GO
+
+PRINT N'PA2 – bổ sung chỉ mục phần C';
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
+PRINT N'Làm ấm – bỏ qua phần này khi ghi số liệu';
+EXEC dbo.TestAdjusted 'KH1',1,1 WITH RECOMPILE;
+EXEC dbo.TestAdjusted 'KH1000',1000,1 WITH RECOMPILE;
+
+PRINT N'ĐO | PA2 | KH1 | đơn 1 | hàng 1';
+SET STATISTICS IO ON;
+SET STATISTICS TIME ON;
+EXEC dbo.TestAdjusted 'KH1',1,1 WITH RECOMPILE;
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
+
+PRINT N'ĐO | PA2 | KH1000 | đơn 1000 | hàng 1';
+SET STATISTICS IO ON;
+SET STATISTICS TIME ON;
+EXEC dbo.TestAdjusted 'KH1000',1000,1 WITH RECOMPILE;
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
+GO
+
+PRINT N'PA3 – cùng chỉ mục PA2, viết lại Q4';
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
+PRINT N'Làm ấm – bỏ qua phần này khi ghi số liệu';
+EXEC dbo.TestOptimized 'KH1',1,1 WITH RECOMPILE;
+EXEC dbo.TestOptimized 'KH1000',1000,1 WITH RECOMPILE;
+
+PRINT N'ĐO | PA3 | KH1 | đơn 1 | hàng 1';
+SET STATISTICS IO ON;
+SET STATISTICS TIME ON;
+EXEC dbo.TestOptimized 'KH1',1,1 WITH RECOMPILE;
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
+
+PRINT N'ĐO | PA3 | KH1000 | đơn 1000 | hàng 1';
+SET STATISTICS IO ON;
+SET STATISTICS TIME ON;
+EXEC dbo.TestOptimized 'KH1000',1000,1 WITH RECOMPILE;
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
+GO
+
+-- Kiểm tra ngoài khoảng đo, giao dịch thử luôn được hoàn tác.
+SET XACT_ABORT ON;
+BEGIN TRY
+ BEGIN TRAN;
+ IF (SELECT OrderTotal FROM dbo.SalesOrder WHERE OrderNumber=1)<>614
+ OR (SELECT LowestPurchasePrice FROM dbo.Advertised_Item WHERE ItemNumber=1)<>52
+ THROW 51002,N'Sai kết quả khởi tạo.',1;
+ UPDATE dbo.Ordered_Item SET QuantityOrdered=QuantityOrdered+1 WHERE OrderNumber=1;
+ IF (SELECT OrderTotal FROM dbo.SalesOrder WHERE OrderNumber=1)<>920
+ THROW 51003,N'Sai tổng tiền sau khi sửa nhiều dòng.',1;
+ DELETE FROM dbo.Restock_Item WHERE ItemNumber=1 AND SupplierID=1;
+ IF NOT EXISTS(SELECT 1 FROM dbo.Advertised_Item WHERE ItemNumber=1 AND LowestPurchasePrice=53)
+ THROW 51004,N'Sai giá sau khi xóa giá nhỏ nhất.',1;
+ DELETE FROM dbo.Restock_Item WHERE ItemNumber=1;
+ IF EXISTS(SELECT 1 FROM dbo.Advertised_Item WHERE ItemNumber=1 AND LowestPurchasePrice IS NOT NULL)
+ THROW 51005,N'Sai giá khi hết báo giá.',1;
+ UPDATE dbo.SalesOrder SET CardNumber='TEST1-3' WHERE OrderNumber=1;
+ IF (SELECT UsageCount FROM dbo.Credit_Card WHERE CardNumber='TEST1-1')<>5
+ OR (SELECT UsageCount FROM dbo.Credit_Card WHERE CardNumber='TEST1-3')<>1
+ THROW 51006,N'Sai số đếm khi đổi thẻ.',1;
+ ROLLBACK;
+ PRINT N'Đã đối chiếu dữ liệu và hoàn tác giao dịch thử.';
+END TRY
+BEGIN CATCH
+ IF XACT_STATE()<>0 ROLLBACK;
+ THROW;
+END CATCH;
+GO
