@@ -63,6 +63,8 @@ CREATE TABLE dbo.DICH_VU (
     MaDV bigint NOT NULL,
     TenDV nvarchar(255) NOT NULL,
     MoTa nvarchar(max) NULL,
+    -- Phân loại quyền truy cập độc lập với tên hiển thị của dịch vụ.
+    NhomSuDung varchar(12) NOT NULL CHECK (NhomSuDung IN ('TU_DO','PT','THEO_LUOT')),
     PRIMARY KEY (MaDV)
 );
 
@@ -82,6 +84,7 @@ CREATE TABLE dbo.GOI_DICH_VU (
     LoaiGoi nvarchar(255) NOT NULL,
     ThoiHan integer NOT NULL CHECK (ThoiHan > 0),
     SoLuotQD integer NULL CHECK (SoLuotQD > 0),
+    CHECK (ThoiHan IS NOT NULL OR SoLuotQD IS NOT NULL),
     Gia numeric(16,2) NOT NULL CHECK (Gia >= 0),
     PRIMARY KEY (MaGoi),
     FOREIGN KEY (MaDV) REFERENCES dbo.DICH_VU (MaDV)
@@ -169,6 +172,9 @@ CREATE TABLE dbo.CHI_TIET_HOA_DON (
     SoLuong integer NOT NULL CHECK (SoLuong > 0),
     DonGia numeric(16,2) NOT NULL CHECK (DonGia >= 0),
     GiamGiaPB numeric(16,2) NOT NULL DEFAULT 0 CHECK (GiamGiaPB >= 0),
+    -- QT-03: cùng ngày bắt đầu trên một dòng; tách dòng nếu chọn các ngày khác nhau.
+    NgayBatDauYeuCau date NULL,
+    CHECK (MaGoi IS NOT NULL OR NgayBatDauYeuCau IS NULL),
     PRIMARY KEY (MaHD, SoDong),
     FOREIGN KEY (MaHD) REFERENCES dbo.HOA_DON (MaHD),
     FOREIGN KEY (MaGoi) REFERENCES dbo.GOI_DICH_VU (MaGoi),
@@ -187,7 +193,8 @@ CREATE TABLE dbo.GOI_DA_MUA (
     SoLuotMua integer NULL CHECK (SoLuotMua > 0),
     PRIMARY KEY (MaGoiMua),
     FOREIGN KEY (MaHD,SoDong) REFERENCES dbo.CHI_TIET_HOA_DON (MaHD,SoDong),
-    CHECK (HetHL >= BatDauHL)
+    CHECK (HetHL IS NULL OR HetHL > BatDauHL),
+    CHECK (HetHL IS NOT NULL OR SoLuotMua IS NOT NULL)
 );
 
 CREATE TABLE dbo.SU_DUNG_DICH_VU (
@@ -209,6 +216,8 @@ CREATE TABLE dbo.LICH_PT (
     BatDau datetimeoffset(0) NOT NULL,
     KetThuc datetimeoffset(0) NOT NULL,
     TrangThaiPT nvarchar(255) NOT NULL,
+    -- QT-09: quản lý xác nhận chi nhánh áp dụng chính sách cho riêng buổi này.
+    MaCNTinhHoaHong bigint NULL REFERENCES dbo.CHI_NHANH(MaCN),
     PRIMARY KEY (MaLichPT),
     FOREIGN KEY (MaGoiMua) REFERENCES dbo.GOI_DA_MUA (MaGoiMua),
     FOREIGN KEY (MaNVHLV) REFERENCES dbo.NHAN_VIEN (MaNV),
