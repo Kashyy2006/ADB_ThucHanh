@@ -1,0 +1,851 @@
+{
+  "paragraphs": [
+    "Nhiệm vụ 5 - Phân tích giao tác",
+    "Phân tích tám giao tác đọc/ghi tiêu biểu của FitLife Hub trên lược đồ 27 bảng hiện có. SQL chạy trực tiếp nằm trong 05_queries.sql; phần xử lý nguyên tử nằm trong 04_procedures.sql. Báo cáo gồm đường đi giao tác, bản đồ sử dụng, ma trận tham chiếu, biểu mẫu phân tích và số đo ban đầu.",
+    "1. Lựa chọn và tải nghiệp vụ",
+    "Nguồn: E05/E05.pdf trang 2-6 và 8. T02, T05-T08 dùng tần suất ước tính tương ứng trong E05. T01 lấy 90 lượt tra cứu lịch sử hội viên/ngày làm đại diện tra cứu hồ sơ và quyền. T03/T04 giả định một hóa đơn và một lần thu thành công cho mỗi 70 lượt mua gói + 100 lượt bán sản phẩm/ngày; callback retry chưa cộng vào tải này. Đây là giả định thiết kế, không phải số quan sát thật.",
+    "T03 chỉ lập hóa đơn chờ; T04 chốt thanh toán và phát sinh quyền lợi. Không giữ transaction mở trong lúc đợi cổng thanh toán. T06 có nhánh tự do/PT; benchmark chọn nhánh tự do. Hủy/hoàn thành lịch có thủ tục và kiểm thử ở nhiệm vụ 4, không được tính thêm thành giao tác thứ chín trong bộ phân tích.",
+    "Theo Thong_ke_so_ban_ghi_FitLife.xlsx, sheet Số bản ghi, SMALL có 4.157 dòng trên 27 bảng. Seed thực đo khớp toàn bộ: HOI_VIEN 120, HOA_DON 240, CHI_TIET_HOA_DON 304, GOI_DA_MUA 184, LICH_PT 120, LUOT_CHECK_IN 840. MEDIUM/LARGE là quy mô dự kiến, chưa đo trong lần bàn giao này.",
+    "",
+    "2. Transaction Pathway Diagram",
+    "",
+    "Hình 1. Đường đi nghiệp vụ từ nhận diện hội viên tới mua gói, đặt PT, hiện diện và báo cáo. Lỗi tại bất kỳ bước ghi nào làm rollback transaction của chính giao tác đó; việc retry giữ nguyên khóa yêu cầu.",
+    "",
+    "2.1. Đường truy cập dữ liệu của từng giao tác",
+    "",
+    "Hình 1b. Thứ tự kiểm tra, đọc và ghi ở từng giao tác. Bảng viết tắt được giải thích ở ma trận mục 4. Tác động có dấu * do trigger TV1 thực hiện trong cùng transaction; kế hoạch vật lý và thuật toán JOIN thực tế nằm trong các file .sqlplan.",
+    "",
+    "3. Transaction Usage Map",
+    "",
+    "Hình 2. Mỗi giao tác liên hệ tới nhóm bảng được truy cập, gồm cả chuỗi gọi view/function/trigger. Một nhánh điều kiện có thể không chạy trong workload baseline. Ma trận sau tách thao tác trực tiếp và tác động trigger.",
+    "",
+    "4.1. Ma trận giao tác × bảng",
+    "R: đọc; I: thêm; U: sửa; D: xóa. Dấu *: chỉ qua trigger; dấu +: vừa trực tiếp/callee vừa qua trigger; không dấu: SQL của điểm gọi và view/function/callee. Dấu -: không tham chiếu. Ma trận là hợp các nhánh có thể chạy, không phải đếm thao tác ở một execution cụ thể. Không tính đọc FK nội bộ của engine.",
+    "CN = CHI_NHANH; SP = SAN_PHAM; KDS = KINH_DOANH_SAN_PHAM; HH-SP = SP_CHINH_SACH_HOA_HONG; TỒN = TON_KHO; DV = DICH_VU; CN-DV = CHI_NHANH_DICH_VU; GÓI = GOI_DICH_VU; HHV = HANG_HOI_VIEN; HV = HOI_VIEN; LSH = LICH_SU_HANG; NV = NHAN_VIEN; HD = HOA_DON; GD = GIAO_DICH_THANH_TOAN.",
+    "",
+    "4.2. Ma trận giao tác × bảng",
+    "R: đọc; I: thêm; U: sửa; D: xóa. Dấu *: chỉ qua trigger; dấu +: vừa trực tiếp/callee vừa qua trigger; không dấu: SQL của điểm gọi và view/function/callee. Dấu -: không tham chiếu. Ma trận là hợp các nhánh có thể chạy, không phải đếm thao tác ở một execution cụ thể. Không tính đọc FK nội bộ của engine.",
+    "CT = CHI_TIET_HOA_DON; GM = GOI_DA_MUA; SD = SU_DUNG_DICH_VU; PT = LICH_PT; CI = LUOT_CHECK_IN; CI-TD = CHECK_IN_TU_DO; CI-PT = CHECK_IN_PT; NK = NHAT_KY_SUA_CHECK_IN; ĐG = DANH_GIA_PT; ĐIỂM = GIAO_DICH_DIEM; HH-NV = NV_CHINH_SACH_HOA_HONG; LƯƠNG = LICH_SU_LUONG; CÔNG TÁC = LICH_SU_CONG_TAC.",
+    "Không có D vì các nghiệp vụ được chọn giữ lịch sử, hủy bằng đổi trạng thái. U* trên kho/hạng và I* trên gói/điểm là tác động của chốt thu. Ma trận bao gồm cả các truy vấn kiểm tra toàn cục: một bảng chỉ có R* có thể không liên quan trực tiếp tới hội viên đang xử lý nhưng vẫn phát sinh I/O.",
+    "",
+    "5.1. Transaction Analysis Form",
+    "T01 - Tra cứu hội viên",
+    "T02 - Đăng ký hội viên",
+    "Độ chọn lọc = số dòng khớp / số dòng bảng gốc; các tỷ lệ trên chỉ áp dụng dữ liệu SMALL. Chi phí dự kiến là mô hình định tính, không thay cho cost ước lượng của optimizer hay thời gian thực đo.",
+    "",
+    "5.2. Transaction Analysis Form",
+    "T03 - Lập hóa đơn",
+    "T04 - Xác nhận thanh toán",
+    "Độ chọn lọc = số dòng khớp / số dòng bảng gốc; các tỷ lệ trên chỉ áp dụng dữ liệu SMALL. Chi phí dự kiến là mô hình định tính, không thay cho cost ước lượng của optimizer hay thời gian thực đo.",
+    "",
+    "5.3. Transaction Analysis Form",
+    "T05 - Đặt lịch PT",
+    "T06 - Check-in",
+    "Độ chọn lọc = số dòng khớp / số dòng bảng gốc; các tỷ lệ trên chỉ áp dụng dữ liệu SMALL. Chi phí dự kiến là mô hình định tính, không thay cho cost ước lượng của optimizer hay thời gian thực đo.",
+    "",
+    "5.4. Transaction Analysis Form",
+    "T07 - Check-out",
+    "T08 - Báo cáo doanh thu",
+    "Độ chọn lọc = số dòng khớp / số dòng bảng gốc; các tỷ lệ trên chỉ áp dụng dữ liệu SMALL. Chi phí dự kiến là mô hình định tính, không thay cho cost ước lượng của optimizer hay thời gian thực đo.",
+    "",
+    "6. Phương pháp và môi trường đo ban đầu",
+    "Thực thi ngày 08/12/2026 trên SQL Server 2025 RTM 17.0.1000.7 Enterprise Evaluation, server .\\MSSQLSERVER01, database FitLife_TV2_20261208, compatibility 170, collation Japanese_CI_AS. Bộ gốc 01/02/03 giữ nguyên; không thêm index tuning. SMALL, N = 120, seed = 20602, mốc nghiệp vụ 15/12/2025 20:00 +07:00. Lượng dữ liệu khớp bảng tính và SHA256 seed tại results/03_seed.log; postcheck sau benchmark tại results/04_postcheck.log.",
+    "EXPLAIN (ANALYZE, BUFFERS) thuộc PostgreSQL và không chạy trên SQL Server. Bàn giao này thu bằng chứng tương ứng theo engine thực tế: Actual Execution Plan XML, SET STATISTICS IO ON và SET STATISTICS TIME ON. Không có kết quả EXPLAIN PostgreSQL; muốn đúng cú pháp đó phải có bản chuyển schema/trigger/procedure sang PostgreSQL và đo riêng, ngoài phạm vi script SQL Server hiện tại.",
+    "tools/measure_baseline.ps1 chạy một lượt warm-up không lưu rồi 3 lượt có XML cho từng T. Mỗi lượt mở kết nối, dựng fixture ngoài vùng đo, thực hiện workload, tắt thống kê rồi rollback; trigger và constraints luôn bật. Cache không bị xóa. Dữ liệu fixture đăng ký/mua gói vào 16/12/2025, đặt/tập ngày 17/12/2025. T04 đo mua gói, chưa đo nhánh xuất sản phẩm; nhánh đó đã có test tồn kho riêng.",
+    "ResultRows trong CSV đếm cả result set của fixture, không phải độ chọn lọc workload. ClientTotalMs gồm fixture và truyền/đọc XML, chỉ dùng chẩn đoán harness. Chỉ số milliseconds nhỏ có nhiễu; 3 lần đo là baseline sơ bộ, không suy ra p95 hay cam kết thông lượng.",
+    "",
+    "7. Số liệu thực đo và nhận xét",
+    "Nguồn tính: results/baseline/measurements.csv, 3 lần/giao tác sau warm-up; thời gian là WorkloadMs có bật XML. Logical reads cộng các dòng STATISTICS IO thường (không cộng lại lob/page-server). Bao gồm cả worktable và truy vấn trong trigger. 1 logical read tương ứng truy cập một trang 8 KB trong buffer pool; không quy đổi tổng này thành dung lượng dataset.",
+    "T04 có 38.090 logical reads/lần; T06 có 30.502 và T07 có 15.236 dù chỉ sửa một lượt. T02 có 1.932 cho đăng ký một hồ sơ. Điều này phù hợp với việc các trigger gọi thủ tục kiểm tra toàn bảng; tối ưu mỗi truy vấn tìm khóa ở ứng dụng chưa giải quyết phần chi phí này.",
+    "T08 chỉ 146 logical reads/lần ở SMALL. Không kết luận scan tốt ở LARGE: số hóa đơn tăng từ 240 lên 4.800 và lịch sử check-in từ 840 lên 16.800 theo bảng tính. T05 còn có kiểm tra chồng lấn lịch bằng self-join; cần xem actual plan trên dữ liệu lớn hơn trước khi chọn thứ tự ưu tiên.",
+    "Hướng thử nghiệm tiếp theo",
+    "Giữ baseline này làm PA0. PA1 nên giới hạn global validation theo inserted/deleted nhưng vẫn giữ điều kiện chống phantom và khóa phù hợp. Sau đó thử chỉ mục FK GOI_DA_MUA(MaHD,SoDong), LICH_PT(MaGoiMua,TrangThaiPT), LICH_PT(MaNVHLV,BatDau) và HOA_DON(MaCN,TrangThaiHD,ThanhToanLuc), so sánh cả lợi ích đọc và chi phí ghi. Đây là đề xuất, chưa tạo index và chưa có số đo PA1.",
+    "Khi chạy lại SMALL/MEDIUM/LARGE, giữ cùng seed/phiên bản/SET options và workload; đo riêng nhánh PT và bán sản phẩm. Mọi sửa đổi trigger/khóa phải chạy lại 26 ca chức năng và 6 ca hai phiên trước khi so sánh hiệu năng.",
+    "",
+    "8. Đối chiếu cost ước lượng với actual plan",
+    "Mỗi dòng dưới chọn statement có StatementSubTreeCost lớn nhất trong các plan của lượt đo thứ nhất của giao tác. Đây là đơn vị cost nội bộ của optimizer, không phải milliseconds và không cộng thành chi phí transaction. Operator quan sát là root, hoặc node con gần root nhất có runtime counter khi root không có counter; có thể thuộc truy vấn kiểm tra ở trigger.",
+    "Nguồn, NodeId và toàn bộ StatementText: results/05_plan_summary.csv. File .sqlplan tương ứng nằm ở results/baseline; mở bằng SSMS để xem các node con, actual executions, số dòng sau bộ lọc và cảnh báo kế hoạch. N/A nghĩa là không có counter runtime, không được diễn giải là 0 dòng. Actual rows có thể bằng 1 với scalar aggregate dù engine đọc nhiều dòng ở phía dưới.",
+    "T01: T01-run1-plan3.sqlplan",
+    "T02: T02-run1-plan7.sqlplan",
+    "T03: T03-run1-plan15.sqlplan",
+    "T04: T04-run1-plan51.sqlplan",
+    "T05: T05-run1-plan13.sqlplan",
+    "T06: T06-run1-plan21.sqlplan",
+    "T07: T07-run1-plan6.sqlplan",
+    "T08: T08-run1-plan1.sqlplan",
+    "T01 trả hai result set, nên có thể có hơn một statement đọc đáng chú ý. T04 có nhiều plan từ caller/callee/trigger; chọn cost lớn nhất chỉ giúp tìm nơi cần xem trước. Kết luận về tổng tài nguyên phải dựa trên log IO và vùng thời gian của toàn giao tác ở mục 7, cùng plan chi tiết, thay vì chỉ nhìn root aggregate hoặc một statement."
+  ],
+  "tables": [
+    [
+      [
+        "Mã",
+        "Giao tác",
+        "Lần/ngày",
+        "Căn cứ"
+      ],
+      [
+        "T01",
+        "Tra cứu hội viên",
+        "90",
+        "QT-02, QT-10"
+      ],
+      [
+        "T02",
+        "Đăng ký hội viên",
+        "24",
+        "QT-02"
+      ],
+      [
+        "T03",
+        "Lập hóa đơn",
+        "170",
+        "QT-03, QT-06, QT-07"
+      ],
+      [
+        "T04",
+        "Xác nhận thanh toán",
+        "170",
+        "QT-07, QT-08"
+      ],
+      [
+        "T05",
+        "Đặt lịch PT",
+        "120",
+        "QT-05"
+      ],
+      [
+        "T06",
+        "Check-in",
+        "600",
+        "QT-04"
+      ],
+      [
+        "T07",
+        "Check-out",
+        "600",
+        "QT-04"
+      ],
+      [
+        "T08",
+        "Báo cáo doanh thu",
+        "24",
+        "QT-10"
+      ]
+    ],
+    [
+      [
+        "Bảng",
+        "T01",
+        "T02",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07",
+        "T08"
+      ],
+      [
+        "CN",
+        "-",
+        "-",
+        "-",
+        "R*",
+        "R*",
+        "R*",
+        "R*",
+        "-"
+      ],
+      [
+        "SP",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "KDS",
+        "-",
+        "-",
+        "R+",
+        "R*",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "HH-SP",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "TỒN",
+        "-",
+        "-",
+        "-",
+        "R*/U*",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "DV",
+        "R",
+        "-",
+        "R*",
+        "R*",
+        "R+",
+        "R+",
+        "R*",
+        "-"
+      ],
+      [
+        "CN-DV",
+        "-",
+        "-",
+        "R",
+        "R*",
+        "R*",
+        "R+",
+        "R*",
+        "-"
+      ],
+      [
+        "GÓI",
+        "R",
+        "-",
+        "R+",
+        "R*",
+        "R+",
+        "R+",
+        "R*",
+        "-"
+      ],
+      [
+        "HHV",
+        "-",
+        "R*",
+        "R*",
+        "R*",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "HV",
+        "R",
+        "R+/I",
+        "-",
+        "R*",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "LSH",
+        "-",
+        "R*/I*",
+        "R*",
+        "R*/I*/U*",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "NV",
+        "-",
+        "-",
+        "-",
+        "R*",
+        "R*",
+        "R*",
+        "R*",
+        "-"
+      ],
+      [
+        "HD",
+        "R",
+        "R*",
+        "R+/I",
+        "R+/U",
+        "R+",
+        "R+",
+        "R*",
+        "R"
+      ],
+      [
+        "GD",
+        "-",
+        "-",
+        "R*",
+        "R+/I/U",
+        "-",
+        "-",
+        "-",
+        "-"
+      ]
+    ],
+    [
+      [
+        "Bảng",
+        "T01",
+        "T02",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07",
+        "T08"
+      ],
+      [
+        "CT",
+        "R",
+        "R*",
+        "R+/I",
+        "R+/U",
+        "R+",
+        "R+",
+        "R*",
+        "R"
+      ],
+      [
+        "GM",
+        "R",
+        "-",
+        "R*",
+        "R*/I*",
+        "R+",
+        "R+",
+        "R*",
+        "-"
+      ],
+      [
+        "SD",
+        "R",
+        "-",
+        "-",
+        "R*",
+        "R+",
+        "R+",
+        "R*",
+        "-"
+      ],
+      [
+        "PT",
+        "R",
+        "-",
+        "-",
+        "R*",
+        "R+/I",
+        "R+",
+        "R*",
+        "-"
+      ],
+      [
+        "CI",
+        "-",
+        "-",
+        "-",
+        "R*",
+        "R*",
+        "R+/I",
+        "R+/U",
+        "-"
+      ],
+      [
+        "CI-TD",
+        "R",
+        "-",
+        "-",
+        "R*",
+        "R+",
+        "R+/I",
+        "R*",
+        "-"
+      ],
+      [
+        "CI-PT",
+        "-",
+        "-",
+        "-",
+        "R*",
+        "R*",
+        "R+/I",
+        "R*",
+        "-"
+      ],
+      [
+        "NK",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "ĐG",
+        "-",
+        "-",
+        "-",
+        "R*",
+        "R*",
+        "R*",
+        "R*",
+        "-"
+      ],
+      [
+        "ĐIỂM",
+        "-",
+        "-",
+        "R*",
+        "R*/I*",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "HH-NV",
+        "-",
+        "-",
+        "-",
+        "-",
+        "R*",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "LƯƠNG",
+        "-",
+        "-",
+        "-",
+        "-",
+        "R*",
+        "-",
+        "-",
+        "-"
+      ],
+      [
+        "CÔNG TÁC",
+        "-",
+        "-",
+        "-",
+        "-",
+        "R*",
+        "-",
+        "-",
+        "-"
+      ]
+    ],
+    [
+      [
+        "Trường phân tích",
+        "Nội dung"
+      ],
+      [
+        "Tần suất / loại",
+        "90 lần/ngày; đọc, hồ sơ toàn hệ thống."
+      ],
+      [
+        "Điều kiện tìm",
+        "CCCD = @CCCD; Luc dùng để lọc ThanhToanLuc ≤ Luc và ngày VN trong [BatDauHL,HetHL)."
+      ],
+      [
+        "Bảng / JOIN",
+        "HV → HD → CT → GM → GÓI → DV; GM → PT, SD, CI-TD để đếm quyền sử dụng."
+      ],
+      [
+        "Dữ liệu đọc/ghi",
+        "Đọc hồ sơ, loại gói, hạn và buổi/lượt còn; trả 0 hoặc 1 hồ sơ, nhiều dòng gói; không ghi."
+      ],
+      [
+        "Độ chọn lọc",
+        "CCCD unique: tối đa 1/120 = 0,833% hồ sơ SMALL. Gói theo MaHV phụ thuộc phân bố."
+      ],
+      [
+        "Chi phí dự kiến",
+        "Ước lượng có seek CCCD; phần đếm số lượt có thể scan bảng con vì thiếu chỉ mục FK. Chi phí O(log HV + các bảng con được quét)."
+      ]
+    ],
+    [
+      [
+        "Trường phân tích",
+        "Nội dung"
+      ],
+      [
+        "Tần suất / loại",
+        "24 lần/ngày; ghi và mở kỳ hạng đầu tiên."
+      ],
+      [
+        "Điều kiện tìm",
+        "MaHV = @MaHV, CCCD = @CCCD; kiểm tra CCCD 12 chữ số, trường bắt buộc, NgaySinh ≤ NgayDangKy."
+      ],
+      [
+        "Bảng / JOIN",
+        "Trigger HV tra HHV Silver, ghi LSH; trigger LSH gọi hàm xét hạng từ HV/HD/CT/HHV."
+      ],
+      [
+        "Dữ liệu đọc/ghi",
+        "Thêm 1 HV và 1 LSH khi mới; retry khớp không ghi thêm; PK và unique CCCD bảo vệ trùng."
+      ],
+      [
+        "Độ chọn lọc",
+        "Kiểm tra mã/CCCD tối đa 1 dòng; trigger xét hạng có thể đọc toàn HV/HD/CT dù đầu vào chọn lọc."
+      ],
+      [
+        "Chi phí dự kiến",
+        "Ước lượng thấp ở INSERT gốc, tăng do kiểm tra hạng toàn cục. Có khóa ghi độc quyền; thêm chi phí log và index."
+      ]
+    ],
+    [
+      [
+        "Trường phân tích",
+        "Nội dung"
+      ],
+      [
+        "Tần suất / loại",
+        "170 lần/ngày, giả định 70 mua gói + 100 mua sản phẩm; ghi."
+      ],
+      [
+        "Điều kiện tìm",
+        "MaHD = @MaHD; JSON SoDong, MaGoi XOR MaSP, SoLuong > 0; chi nhánh đang bán/cung cấp; giảm giá < tổng."
+      ],
+      [
+        "Bảng / JOIN",
+        "Dòng JSON LEFT JOIN GÓI, CN-DV, KDS lấy giá; trigger HD/CT gọi kiểm tra tiền, quyền, điểm, hạng."
+      ],
+      [
+        "Dữ liệu đọc/ghi",
+        "Thêm 1 HD chờ + k dòng CT; đọc giá và thông tin nhận diện; chưa cấp gói, xuất kho hoặc cộng điểm."
+      ],
+      [
+        "Độ chọn lọc",
+        "MaHD chọn tối đa 1/240 = 0,417% SMALL; giá theo PK gói hoặc cặp CN/SP. Trigger mở rộng phạm vi."
+      ],
+      [
+        "Chi phí dự kiến",
+        "Dự kiến O(k) tìm giá theo khóa, cộng chi phí kiểm tra toàn cục. JSON parse, ghi k dòng, log và locks là phần thêm."
+      ]
+    ],
+    [
+      [
+        "Trường phân tích",
+        "Nội dung"
+      ],
+      [
+        "Tần suất / loại",
+        "170 lần/ngày thành công; retry/callback là tải bổ sung chưa ước lượng."
+      ],
+      [
+        "Điều kiện tìm",
+        "MaHD = @MaHD; MaGD duy nhất; HinhThuc + MaThamChieu; SoTien = tổng dòng - GiamGia; hóa đơn chưa hủy."
+      ],
+      [
+        "Bảng / JOIN",
+        "HD ↔ CT ↔ GD; trigger liên kết KDS/TỒN, GM/GÓI/DV, ĐIỂM và HV/LSH/HHV."
+      ],
+      [
+        "Dữ liệu đọc/ghi",
+        "I/U GD, U CT.GiamGiaPB, U HD; trigger U kho, I gói, I điểm, I/U hạng. Fixture: 2 gói, 1 GD, 1 điểm; không bán SP."
+      ],
+      [
+        "Độ chọn lọc",
+        "HD một dòng nhưng kiểm tra RB toàn cục. Số gói sinh = tổng SoLuong dòng gói; phân bổ giảm giá theo SoDong."
+      ],
+      [
+        "Chi phí dự kiến",
+        "Chi phí dự kiến cao nhất: trigger nhiều tầng, COUNT/SUM, window phân bổ, sinh gói và cập nhật hạng; thêm log và khóa kho."
+      ]
+    ],
+    [
+      [
+        "Trường phân tích",
+        "Nội dung"
+      ],
+      [
+        "Tần suất / loại",
+        "120 lần/ngày; ghi lịch và giữ buổi theo AS-02."
+      ],
+      [
+        "Điều kiện tìm",
+        "MaGoiMua thuộc MaHV, nhóm PT, còn buổi, toàn buổi trong hạn/giờ mở; BatDau < lịch.KetThuc AND lịch.BatDau < KetThuc."
+      ],
+      [
+        "Bảng / JOIN",
+        "GM → CT → HD lấy chủ; GM → GÓI → DV; PT/NV/CN/CN-DV/CÔNG TÁC; trigger kiểm tra quyền và nhân sự."
+      ],
+      [
+        "Dữ liệu đọc/ghi",
+        "I 1 PT.DA_DAT; đọc các lịch chưa hủy cùng HLV hoặc cùng hội viên; không ghi SD, không giảm thêm lượt vật lý."
+      ],
+      [
+        "Độ chọn lọc",
+        "PK MaGoiMua chọn 1/184 = 0,543% SMALL; điều kiện khoảng thời gian phụ thuộc mật độ HLV/hội viên; OR có thể gây scan."
+      ],
+      [
+        "Chi phí dự kiến",
+        "Có nguy cơ scan/self-join PT toàn cục O(P²) với trigger kiểm tra chồng lấn, dù SQL đặt mới chọn lọc; khóa ghi ngăn tranh buổi cuối."
+      ]
+    ],
+    [
+      [
+        "Trường phân tích",
+        "Nội dung"
+      ],
+      [
+        "Tần suất / loại",
+        "600 lần/ngày; ghi hiện diện, nhánh tự do hoặc PT."
+      ],
+      [
+        "Điều kiện tìm",
+        "MaHV có tối đa một CI với GioRa IS NULL; mã gói/lịch khớp chủ, chi nhánh và ngày; chọn đúng một nguồn quyền."
+      ],
+      [
+        "Bảng / JOIN",
+        "fn quyền đi GM/CT/HD/GÓI/DV và bảng đếm; CI → CI-TD hoặc CI-PT → PT; CN-DV kiểm tra dịch vụ."
+      ],
+      [
+        "Dữ liệu đọc/ghi",
+        "I 1 CI + đúng 1 chi tiết CI-TD/CI-PT trong cùng transaction. Check-in PT không ghi SD, không giữ thêm buổi."
+      ],
+      [
+        "Độ chọn lọc",
+        "CI mở dùng filtered unique index; quyền theo 1 gói. Trigger KiemQuyen vẫn kiểm tra nhiều bảng, không chỉ lượt mới."
+      ],
+      [
+        "Chi phí dự kiến",
+        "Chi phí dự kiến cao do hai INSERT có hai lớp trigger quyền. Nhánh PT có thêm tra lịch; benchmark chỉ đo nhánh tự do."
+      ]
+    ],
+    [
+      [
+        "Trường phân tích",
+        "Nội dung"
+      ],
+      [
+        "Tần suất / loại",
+        "600 lần/ngày; ghi giờ ra của lượt đã biết."
+      ],
+      [
+        "Điều kiện tìm",
+        "MaCheckIn + MaHV + MaCN; GioRa ≥ GioVao; nếu lượt đã đóng thì retry phải cùng GioRa."
+      ],
+      [
+        "Bảng / JOIN",
+        "Tìm CI bằng PK, đối chiếu chủ/CN rồi gọi usp_CheckOut; trigger CI gọi kiểm tra quyền trên các quan hệ liên quan."
+      ],
+      [
+        "Dữ liệu đọc/ghi",
+        "U tối đa 1 CI.GioRa. Retry đúng không U lần hai. Không mở lượt khác, không sửa giờ vào."
+      ],
+      [
+        "Độ chọn lọc",
+        "MaCheckIn chọn tối đa 1/840 = 0,119% SMALL; khóa dòng và unique CI mở. Phạm vi trigger vẫn rộng."
+      ],
+      [
+        "Chi phí dự kiến",
+        "UPDATE gốc rất chọn lọc; phần lớn chi phí dự kiến ở global validation sau UPDATE. Có log và chờ cổng writer."
+      ]
+    ],
+    [
+      [
+        "Trường phân tích",
+        "Nội dung"
+      ],
+      [
+        "Tần suất / loại",
+        "24 lần/ngày; đọc tổng hợp doanh thu."
+      ],
+      [
+        "Điều kiện tìm",
+        "MaCN = @MaCN, TrangThaiHD = DA_THANH_TOAN, ThanhToanLuc ≥ Tu AND ThanhToanLuc < Den."
+      ],
+      [
+        "Bảng / JOIN",
+        "HD JOIN v_RB_TienHoaDon theo MaHD; view CROSS APPLY SUM(CT.SoLuong × DonGia), trừ giảm giá HD một lần."
+      ],
+      [
+        "Dữ liệu đọc/ghi",
+        "Đọc số hóa đơn và thực trả, GROUP BY MaCN; không JOIN GD để tránh nhân dòng từ nhiều lần thử thu; không ghi."
+      ],
+      [
+        "Độ chọn lọc",
+        "CN1 có 40/240 = 16,67% hóa đơn trước lọc trạng thái/thời gian; số sau lọc cần lấy từ actual plan. Không giả định đều 1/12."
+      ],
+      [
+        "Chi phí dự kiến",
+        "Không có index CN/trạng thái/ngày trong baseline nên dự kiến scan HD + gom CT. Ước lượng O(H+D), tùy optimizer chọn JOIN/APPLY."
+      ]
+    ],
+    [
+      [
+        "Yêu cầu quan sát",
+        "Bằng chứng SQL Server"
+      ],
+      [
+        "Kế hoạch thực thi và số dòng",
+        "507 file .sqlplan của 24 lần đo; mở trong SSMS, xem ActualRows, EstimatedRows, PhysicalOp và StatementSubTreeCost."
+      ],
+      [
+        "Bộ đệm / I/O",
+        "Log .log theo Txx-runN; logical reads là số lượt truy cập trang 8 KB, không phải số trang khác nhau hay PostgreSQL buffer hit."
+      ],
+      [
+        "Thời gian",
+        "WorkloadMs đo bằng SYSUTCDATETIME trước/sau vùng EXEC, gồm overhead instrumentation XML; không gồm dựng fixture/rollback."
+      ],
+      [
+        "CPU / server time",
+        "Messages lưu nguyên bản; RawCpuSumMs/RawElapsedSumMs có thể đếm chồng do procedure/trigger lồng nhau, không dùng làm latency transaction."
+      ]
+    ],
+    [
+      [
+        "Mã",
+        "Logical reads / lần",
+        "Median ms",
+        "Min-max ms",
+        "Plan / lần"
+      ],
+      [
+        "T01",
+        "34",
+        "9.000",
+        "7.673-29.517",
+        "3"
+      ],
+      [
+        "T02",
+        "1932",
+        "32.267",
+        "22.518-42.758",
+        "9"
+      ],
+      [
+        "T03",
+        "17335",
+        "255.046",
+        "241.625-278.296",
+        "30"
+      ],
+      [
+        "T04",
+        "38090",
+        "672.103",
+        "606.325-1120.353",
+        "61"
+      ],
+      [
+        "T05",
+        "15902",
+        "231.039",
+        "187.383-241.091",
+        "24"
+      ],
+      [
+        "T06",
+        "30502",
+        "353.558",
+        "335.625-366.207",
+        "28"
+      ],
+      [
+        "T07",
+        "15236",
+        "164.056",
+        "151.670-186.039",
+        "13"
+      ],
+      [
+        "T08",
+        "146",
+        "1.000",
+        "0.994-1.999",
+        "1"
+      ]
+    ],
+    [
+      [
+        "Mã",
+        "Cost statement",
+        "Node quan sát",
+        "Est. rows",
+        "Actual rows"
+      ],
+      [
+        "T01",
+        "0.069300",
+        "Nested Loops",
+        "1.086",
+        "1"
+      ],
+      [
+        "T02",
+        "0.086625",
+        "Nested Loops",
+        "1.000",
+        "1"
+      ],
+      [
+        "T03",
+        "0.052142",
+        "Nested Loops",
+        "1.000",
+        "1"
+      ],
+      [
+        "T04",
+        "0.086625",
+        "Nested Loops",
+        "1.000",
+        "1"
+      ],
+      [
+        "T05",
+        "0.053854",
+        "Nested Loops",
+        "1.000",
+        "1"
+      ],
+      [
+        "T06",
+        "0.053854",
+        "Nested Loops",
+        "1.000",
+        "1"
+      ],
+      [
+        "T07",
+        "0.053854",
+        "Nested Loops",
+        "1.000",
+        "1"
+      ],
+      [
+        "T08",
+        "0.011962",
+        "Stream Aggregate",
+        "1.000",
+        "1"
+      ]
+    ]
+  ]
+}

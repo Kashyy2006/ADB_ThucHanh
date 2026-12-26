@@ -1,0 +1,7 @@
+"Case","SessionA","SessionBExpected","SessionBActual","BWaitingBeforeACommit","Invariant","Result","Message"
+"CC01 duplicate CCCD","COMMIT","51403","51403","True","PASS","PASS","CCCD đã được đăng ký."
+"CC02 duplicate open check-in","COMMIT","51412","51412","True","PASS","PASS","Hội viên đã có lượt mở; đối soát trước khi vào lại."
+"CC03 same trainer overlap","COMMIT","51409","51409","True","PASS","PASS","Trùng giờ HLV hoặc hội viên."
+"CC04 last PT session","COMMIT","51408","51408","True","PASS","PASS","Gói PT không thuộc hội viên, ngoài hạn hoặc hết buổi."
+"CC05 duplicate payment callback","COMMIT","0","0","True","PASS","PASS",""
+"CC06 last stock item","COMMIT","51041","51041","True","PASS","PASS","RB-41: Thiếu dòng tồn kho hoặc không đủ số lượng bán."

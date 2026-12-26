@@ -1,0 +1,212 @@
+{
+  "paragraphs": [
+    "Nhiệm vụ 4 - Thủ tục và kiểm thử",
+    "TV2 triển khai các điểm gọi trực tiếp cho ứng dụng demo trên SQL Server, kế thừa quy trình QT-02 đến QT-08 của E05. Mỗi thao tác ghi xác nhận thành công sau khi transaction hoàn tất; lỗi được rollback và trả lại cho ứng dụng bằng THROW.",
+    "1. Căn cứ và phạm vi",
+    "Nguồn nghiệp vụ: E05/E05.pdf, trang 1-6 (AS-01 đến AS-04, QT-02 đến QT-07), trang 8 (QT-10). Nguồn triển khai: 01_schema.sql, 02_constraints .sql và 03_seed.sql. E05/Order_Entry_Phan_E.sql là ví dụ đo SQL Server: làm ấm, ghi STATISTICS IO/TIME và hoàn tác thử nghiệm; nghiệp vụ Order Entry không được chép sang FitLife.",
+    "Giữ nguyên 27 bảng, toàn bộ trigger và thủ tục TV1. Thêm 9 thủ tục công khai usp_TV2_*, một hàm inline fn_TV2_QuyenGoi và một thủ tục khóa nội bộ. Thủ tục thanh toán, ghi check-in và check-out TV1 được tái sử dụng trong transaction của lớp TV2.",
+    "2. Cài đặt và chạy lại",
+    "Có thể dùng tools/run_sql.ps1 -CreateDatabase -File 01_schema.sql, rồi gọi runner cho các file tiếp theo. Mặc định server .\\MSSQLSERVER01, database FitLife_TV2_20261208. Runner từ chối tạo đè database đã có và không xóa database.",
+    "",
+    "3. Giao diện dành cho ứng dụng demo",
+    "Chữ ký đầy đủ và kiểu dữ liệu nằm cạnh định nghĩa trong 04_procedures.sql. Hàm fn_TV2_QuyenGoi(MaHV, Luc) trả gói, nhóm quyền, hạn và số lượt còn; thủ tục nội bộ usp_TV2_KhoaGhi chỉ chạy trong transaction.",
+    "",
+    "4. Transaction, đồng thời và xử lý lỗi",
+    "Các thủ tục ghi dùng SET XACT_ABORT ON, SERIALIZABLE, BEGIN TRY/BEGIN TRAN/COMMIT và CATCH: ROLLBACK nếu XACT_STATE() khác 0, sau đó THROW giữ nguyên lỗi. Theo contract sẵn có của TV1, lỗi bên trong có thể rollback toàn bộ transaction ngoài. Backend gọi mỗi nghiệp vụ như một đơn vị độc lập; không ghép các thao tác không liên quan vào transaction ngoài.",
+    "Cổng sp_getapplock độc quyền FitLife_TV2_Write, LockOwner = Transaction, timeout 10 giây được lấy trước khi đọc/ghi. Cổng tuần tự hóa các writer TV2 vì các trigger TV1 rà soát nhiều bảng toàn cục. Ưu điểm là không có hai request demo cùng giữ buổi cuối hay món hàng cuối; chi phí là writer khác cũng phải chờ dù không cùng hội viên. Đây là lựa chọn cho demo, chưa phải thiết kế thông lượng cao.",
+    "Ràng buộc cuối cùng vẫn là PK, UNIQUE CCCD, UX_RB_CheckInMo, UX_RB_ThuThanhCong, khóa dòng/range và trigger TV1. Direct DML hoặc thủ tục TV1 gọi riêng không dùng cổng TV2; khi chạy hỗn hợp vẫn có thể deadlock. Chỉ retry toàn giao tác với lỗi 1205 hoặc 51400, tối đa 3 lần với backoff có jitter và giữ nguyên mã yêu cầu.",
+    "MaHV/MaHD/MaGD/MaLichPT/MaCheckIn do backend cấp bằng cơ chế bảo đảm duy nhất; không lấy MAX+1 tại ứng dụng. Ngày/giờ truyền datetimeoffset với +07:00. Khung PT dùng cận cuối mở, cho phép hai buổi liền nhau.",
+    "",
+    "5. Bằng chứng kiểm thử chức năng",
+    "Thực thi ngày 08/12/2026 trên SQL Server 2025 17.0.1000.7, database thử riêng. Kết quả 26/26 PASS; không còn hội viên, hóa đơn hoặc giao dịch fixture sau mỗi ca. Chi tiết số lỗi kỳ vọng/thực tế có tại results/04_tests.log; script tái hiện tại tests/04_procedures_tests.sql.",
+    "Bộ test dùng outer transaction để dựng fixture tạm; ca thành công được ROLLBACK ở harness, ca lỗi được thủ tục rollback toàn bộ. Kịch bản cố ý dùng dữ liệu năm 2025 để phù hợp seed, không lấy ngày hiện tại 2026 làm mốc hiệu lực gói.",
+    "Các ca này xác minh dữ liệu và atomicity, chưa phải kiểm thử tải. Hai giao tác đọc được chạy trong baseline và kiểm tra kế hoạch thực tế. Quyền backend lấy MaHV/chi nhánh từ phiên đã xác thực; không tin các mã do client gửi trực tiếp.",
+    "",
+    "6. Bằng chứng kiểm thử đồng thời và giới hạn",
+    "Hai kết nối SQL thật: phiên A chạy nghiệp vụ trong outer transaction giữ khóa; phiên B gửi request bất đồng bộ. Harness xác nhận B chưa hoàn tất sau 250 ms, COMMIT A, chờ B rồi kiểm tra bất biến. Sáu ca đều PASS và BWaitingBeforeACommit = True. Fixture được giữ trong FitLife_TV2_Concurrency_20261208, tách khỏi database đo baseline.",
+    "CC01: đúng một hồ sơ theo CCCD. CC02: đúng một lượt đang mở. CC03: lịch thứ hai không được tạo. CC04: tổng lịch chưa hủy đúng 6. CC05: cả hai callback thành công nhưng kho chỉ giảm một và có một bản ghi điểm. CC06: kho không âm, hóa đơn thua vẫn chờ, không có khoản thu còn sót.",
+    "Giới hạn kế thừa cần biết",
+    "01_schema.sql quy định SoTien > 0; mặc dù ghi chú TV1 nói có thể thu 0 đồng, cấu trúc hiện tại không hỗ trợ. TV2 chủ động từ chối hóa đơn thực trả bằng 0; chưa sửa schema ngoài phạm vi nhiệm vụ. Gói thời hạn dùng HetHL NOT NULL theo schema thực tế, dù một số chú thích TV1 nói có gói chỉ theo lượt không hạn.",
+    "LICH_SU_HANG dùng kiểu date trong schema, trong khi thủ tục xét hạng TV1 nhận datetimeoffset. Các phép chuyển hạng nhiều lần trong một ngày có thể cần rà soát thêm ở TV1. Các fixture thanh toán dùng 07:00 +07:00, cùng quy ước 03_seed.sql. Không suy ra bộ test này đã bao phủ mọi tình huống thời gian của TV1.",
+    "Role FitLife_TV2_Demo chỉ được GRANT EXECUTE các điểm gọi công khai. Không tự thêm user, không cấp DML trực tiếp. Backend tin cậy phải xác thực vai trò nhân viên/cổng thu, quyền chi nhánh và chủ hồ sơ trước khi gọi, đặc biệt với xác nhận thanh toán và chuyển trạng thái PT."
+  ],
+  "tables": [
+    [
+      [
+        "Bước",
+        "Thao tác"
+      ],
+      [
+        "1",
+        "Tạo database thử mới, SQL Server 2016 SP1+; compatibility level từ 130."
+      ],
+      [
+        "2",
+        "Chạy 01_schema.sql, tiếp theo 02_constraints .sql (có khoảng trắng trước .sql)."
+      ],
+      [
+        "3",
+        "Chạy 03_seed.sql, SMALL, seed 20602; đối chiếu 27 dòng ChenhLech = 0."
+      ],
+      [
+        "4",
+        "Chạy 04_procedures.sql. File có CREATE OR ALTER, có thể chạy lại."
+      ],
+      [
+        "5",
+        "Chạy tests/04_procedures_tests.sql. Xem results/04_tests.log."
+      ],
+      [
+        "6",
+        "Kiểm thử hai phiên bằng tests/04_concurrency.ps1 trên database riêng đã cài đủ 01-04."
+      ]
+    ],
+    [
+      [
+        "Điểm gọi",
+        "Đầu vào và kết quả"
+      ],
+      [
+        "usp_TV2_TraCuuHoiVien",
+        "CCCD, Luc. Trả hai result set: hồ sơ; các gói đang hiệu lực và số lượt còn. Gói hết lượt vẫn hiện với SoLuotCon = 0."
+      ],
+      [
+        "usp_TV2_DangKyHoiVien",
+        "MaHV, CCCD, HoTen, SoDT, NgaySinh, NgayDangKy; Email/GioiTinh tùy chọn. Trả MaHV, KetQua. Trigger mở hạng Silver."
+      ],
+      [
+        "usp_TV2_LapHoaDon",
+        "MaHD, MaHV, MaCN, MaNVLap, NgayLap, DongHang JSON, GiamGia. Trả tổng trước giảm và thực trả. DB lấy giá danh mục."
+      ],
+      [
+        "usp_TV2_XacNhanThanhToan",
+        "MaHD, MaGD, HinhThuc, SoTien, ThanhToanLuc, MaThamChieu tùy loại. Trả trạng thái và tiền hóa đơn."
+      ],
+      [
+        "usp_TV2_DatLichPT",
+        "MaLichPT, MaHV, MaGoiMua, MaNVHLV, MaCN, BatDau, KetThuc. Trả lịch; kiểm tra chủ gói, buổi còn và trùng giờ."
+      ],
+      [
+        "usp_TV2_ChuyenTrangThaiPT",
+        "MaLichPT, MaHV, TrangThai = DA_HUY hoặc HOAN_THANH. Trả mã lịch, trạng thái; hoàn thành cần check-in và đã qua giờ kết thúc."
+      ],
+      [
+        "usp_TV2_CheckIn",
+        "MaCheckIn, MaHV, MaCN, GioVao, ThietBi; đúng một trong MaGoiMua/MaLichPT. Trả lượt vào."
+      ],
+      [
+        "usp_TV2_CheckOut",
+        "MaCheckIn, MaHV, MaCN, GioRa. Trả lượt đã đóng; không thể đóng nhầm lượt mới khi gửi lại yêu cầu cũ."
+      ],
+      [
+        "usp_TV2_DoanhThu",
+        "MaCN, Tu, Den. Trả số hóa đơn và tổng VND cho thời điểm thanh toán trong [Tu,Den). Không có dữ liệu: result set rỗng."
+      ]
+    ],
+    [
+      [
+        "Nhóm",
+        "Xử lý"
+      ],
+      [
+        "51402-51406",
+        "Hồ sơ, hóa đơn, thông tin thu sai hoặc xung đột mã. Trả thông báo cho người dùng; không tự retry."
+      ],
+      [
+        "51407-51410",
+        "Lịch PT sai, hết buổi, trùng giờ hoặc chuyển trạng thái không hợp lệ."
+      ],
+      [
+        "51411-51414",
+        "Nguồn check-in sai, lượt đang mở, quyền tập không hợp lệ, hoặc giờ ra sai."
+      ],
+      [
+        "510xx / 26xx / 547",
+        "Lỗi nghiệp vụ TV1, trùng khóa hoặc vi phạm FK/CHECK. Giữ nguyên số lỗi để backend phân loại."
+      ],
+      [
+        "Retry thành công",
+        "Cùng mã + payload khớp trả lại kết quả, không tạo tác động lần hai. Mã cũ + payload khác bị từ chối."
+      ]
+    ],
+    [
+      [
+        "Nhóm",
+        "Ca và tiêu chí đã kiểm tra",
+        "Kết quả"
+      ],
+      [
+        "DK01-DK03",
+        "Đăng ký/retry chỉ có một kỳ Silver; CCCD trùng; ngày sinh sai.",
+        "3 PASS"
+      ],
+      [
+        "HD01-HD03",
+        "Giá DB và retry không nhân dòng; JSON rỗng; dòng có cả gói/sản phẩm.",
+        "3 PASS"
+      ],
+      [
+        "TT01-TT04",
+        "Thanh toán lặp chỉ cấp gói/cộng điểm một lần; sai tiền; sai payload retry; không đủ tồn phải rollback.",
+        "4 PASS"
+      ],
+      [
+        "PT01-PT08",
+        "Đặt lặp; trùng giờ; ngoài giờ; sai chủ gói; hết 6 buổi; hủy trả buổi; hoàn thành thiếu check-in; hoàn thành lặp không trừ thêm.",
+        "8 PASS"
+      ],
+      [
+        "CI01-CI04",
+        "Check-in/retry; lượt mở ở chi nhánh khác; gói hết hạn; nguồn quyền không độc quyền.",
+        "4 PASS"
+      ],
+      [
+        "CO01-CO03",
+        "Đóng lượt/retry; giờ ra sớm; retry giờ khác.",
+        "3 PASS"
+      ],
+      [
+        "DT01",
+        "Từ chối khoảng báo cáo có Đến không sau Từ.",
+        "1 PASS"
+      ]
+    ],
+    [
+      [
+        "Hai request tranh chấp",
+        "Lỗi phiên B",
+        "Kết quả"
+      ],
+      [
+        "CC01 duplicate CCCD",
+        "51403",
+        "PASS"
+      ],
+      [
+        "CC02 duplicate open check-in",
+        "51412",
+        "PASS"
+      ],
+      [
+        "CC03 same trainer overlap",
+        "51409",
+        "PASS"
+      ],
+      [
+        "CC04 last PT session",
+        "51408",
+        "PASS"
+      ],
+      [
+        "CC05 duplicate payment callback",
+        "0",
+        "PASS"
+      ],
+      [
+        "CC06 last stock item",
+        "51041",
+        "PASS"
+      ]
+    ]
+  ]
+}

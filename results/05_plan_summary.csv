@@ -1,0 +1,37 @@
+﻿Transaction,File,Statement,Cost,ObservedOp,NodeId,EstimatedRows,ActualRows
+T01,T01-run1-plan3.sqlplan,"SELECT q.* FROM dbo.HOI_VIEN h CROSS APPLY dbo.fn_TV2_QuyenGoi(h.MaHV,@Luc) q
+ WHERE h.CCCD=@CCCD ORDER BY q.MaGoiMua",0.0693003,Nested Loops,1,1.08641,1.0
+T02,T02-run1-plan7.sqlplan,"IF EXISTS (SELECT 1 FROM inserted i LEFT JOIN deleted d ON d.MaHV=i.MaHV AND d.HieuLucTu=i.HieuLucTu
+       CROSS APPLY dbo.fn_RB_Hang(i.HieuLucTu) f WHERE f.MaHV=i.MaHV
+       AND (d.MaHV IS NULL OR d.MaHang<>i.MaHang OR d.ChiTieu12ThLucXet<>i.ChiTieu12ThLucXet)
+       AND (f.MaHang<>i.MaHang OR f.ChiTieu12Th<>i.ChiTieu12ThLucXet))",0.0866252,Nested Loops,1,1,1.0
+T03,T03-run1-plan15.sqlplan,"IF EXISTS (
+SELECT 1 FROM dbo.v_RB_PhanBo p JOIN dbo.CHI_TIET_HOA_DON c ON c.MaHD=p.MaHD AND c.SoDong=p.SoDong
+    JOIN dbo.HOA_DON h ON h.MaHD=p.MaHD WHERE h.TrangThaiHD=N'DA_THANH_TOAN' AND c.GiamGiaPB<>p.GiamGiaDung
+    )",0.0521415,Nested Loops,1,1,1.0
+T04,T04-run1-plan51.sqlplan,"IF EXISTS (SELECT 1 FROM inserted i LEFT JOIN deleted d ON d.MaHV=i.MaHV AND d.HieuLucTu=i.HieuLucTu
+       CROSS APPLY dbo.fn_RB_Hang(i.HieuLucTu) f WHERE f.MaHV=i.MaHV
+       AND (d.MaHV IS NULL OR d.MaHang<>i.MaHang OR d.ChiTieu12ThLucXet<>i.ChiTieu12ThLucXet)
+       AND (f.MaHang<>i.MaHang OR f.ChiTieu12Th<>i.ChiTieu12ThLucXet))",0.0866252,Nested Loops,1,1,1.0
+T05,T05-run1-plan13.sqlplan,"IF EXISTS (
+SELECT 1 FROM dbo.LICH_PT p JOIN dbo.v_RB_Goi g ON g.MaGoiMua=p.MaGoiMua
+    WHERE p.TrangThaiPT=N'DA_DAT' AND NOT EXISTS
+      (SELECT 1 FROM dbo.CHI_NHANH_DICH_VU d WHERE d.MaCN=p.MaCNDienRa AND d.MaDV=g.MaDV
+         AND d.TrangThaiCungCap=N'DANG_CUNG_CAP')
+    )",0.0538544,Nested Loops,1,1,1.0
+T06,T06-run1-plan21.sqlplan,"IF EXISTS (
+SELECT 1 FROM dbo.LICH_PT p JOIN dbo.v_RB_Goi g ON g.MaGoiMua=p.MaGoiMua
+    WHERE p.TrangThaiPT=N'DA_DAT' AND NOT EXISTS
+      (SELECT 1 FROM dbo.CHI_NHANH_DICH_VU d WHERE d.MaCN=p.MaCNDienRa AND d.MaDV=g.MaDV
+         AND d.TrangThaiCungCap=N'DANG_CUNG_CAP')
+    )",0.0538544,Nested Loops,1,1,1.0
+T07,T07-run1-plan6.sqlplan,"IF EXISTS (
+SELECT 1 FROM dbo.LICH_PT p JOIN dbo.v_RB_Goi g ON g.MaGoiMua=p.MaGoiMua
+    WHERE p.TrangThaiPT=N'DA_DAT' AND NOT EXISTS
+      (SELECT 1 FROM dbo.CHI_NHANH_DICH_VU d WHERE d.MaCN=p.MaCNDienRa AND d.MaDV=g.MaDV
+         AND d.TrangThaiCungCap=N'DANG_CUNG_CAP')
+    )",0.0538544,Nested Loops,1,1,1.0
+T08,T08-run1-plan1.sqlplan,"SELECT h.MaCN,COUNT_BIG(*) AS SoHoaDon,SUM(t.ThucTra) AS DoanhThuVND
+ FROM dbo.HOA_DON h JOIN dbo.v_RB_TienHoaDon t ON t.MaHD=h.MaHD
+ WHERE h.MaCN=@MaCN AND h.TrangThaiHD=N'DA_THANH_TOAN' AND h.ThanhToanLuc>=@Tu AND h.ThanhToanLuc<@Den
+ GROUP BY h.MaCN",0.0119623,Stream Aggregate,1,1,1.0

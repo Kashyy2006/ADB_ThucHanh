@@ -1,0 +1,10 @@
+Changed database context to 'FitLife_TV2_20261208'.
+KetQua
+PASS: 27 bảng đúng số dòng SMALL; 6 thủ tục kiểm tra RB đều đạt; không còn transaction mở.
+ServerVersion	DatabaseName	compatibility_level	collation_name
+Microsoft SQL Server 2025 (RTM) - 17.0.1000.7 (X64) 
+	Oct 21 2025 12:05:57 
+	Copyright (C) 2025 Microsoft Corporation
+	Enterprise Evaluation Edition (64-bit) on Windows 10 Home Single Language 10.0 <X64> (Build 19045: ) (Hypervisor)
+	FitLife_TV2_20261208	170	Japanese_CI_AS
+SUCCESS: 04_postcheck.sql; batches=1; database=FitLife_TV2_20261208; server=.\MSSQLSERVER01

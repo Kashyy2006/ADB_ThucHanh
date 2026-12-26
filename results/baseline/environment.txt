@@ -1,0 +1,77 @@
+
+Version                                                                                                                                                                                                                                   Databa
+                                                                                                                                                                                                                                          seName
+-------                                                                                                                                                                                                                                   ------
+Microsoft SQL Server 2025 (RTM) - 17.0.1000.7 (X64) …                                                                                                                                                                                     FitLi…
+
+
+
+name                   ApproxRows
+----                   ----------
+CHECK_IN_PT                   100
+CHECK_IN_TU_DO                740
+CHI_NHANH                      12
+CHI_NHANH_DICH_VU              60
+CHI_TIET_HOA_DON              304
+DANH_GIA_PT                    40
+DICH_VU                         5
+GIAO_DICH_DIEM                222
+GIAO_DICH_THANH_TOAN          259
+GOI_DA_MUA                    184
+GOI_DICH_VU                     6
+HANG_HOI_VIEN                   3
+HOA_DON                       240
+HOI_VIEN                      120
+KINH_DOANH_SAN_PHAM           144
+LICH_PT                       120
+LICH_SU_CONG_TAC               84
+LICH_SU_HANG                  160
+LICH_SU_LUONG                  84
+LUOT_CHECK_IN                 840
+NHAN_VIEN                      84
+NHAT_KY_SUA_CHECK_IN           10
+NV_CHINH_SACH_HOA_HONG         12
+SAN_PHAM                       12
+SP_CHINH_SACH_HOA_HONG        144
+SU_DUNG_DICH_VU                24
+TON_KHO                       144
+
+
+
+name                            index_id TableName
+----                            -------- ---------
+PK__CHECK_IN__5085DB1345BF0BBA         1 CHECK_IN_PT
+PK__CHECK_IN__5085DB13AC39B575         1 CHECK_IN_TU_DO
+PK__CHI_NHAN__27258E0EDF7D4990         1 CHI_NHANH
+PK__CHI_NHAN__4557D66BE8858815         1 CHI_NHANH_DICH_VU
+PK__CHI_TIET__E9531BC2D6A21295         1 CHI_TIET_HOA_DON
+PK__DANH_GIA__C4433AAFDDE2AE0D         1 DANH_GIA_PT
+PK__DICH_VU__27258657B38132F5          1 DICH_VU
+PK__GIAO_DIC__2725A6E06DB78459         1 GIAO_DICH_DIEM
+PK__GIAO_DIC__2725AE812DEB2326         1 GIAO_DICH_THANH_TOAN
+UX_ThanhToan_HinhThuc_ThamChieu        2 GIAO_DICH_THANH_TOAN
+UX_RB_ThuThanhCong                     3 GIAO_DICH_THANH_TOAN
+PK__GOI_DA_M__6D2C528C8BED81A4         1 GOI_DA_MUA
+PK__GOI_DICH__3CD30F697DE08DA6         1 GOI_DICH_VU
+PK__HANG_HOI__19C0DB1D68B95DD2         1 HANG_HOI_VIEN
+UX_RB_TenHang                          2 HANG_HOI_VIEN
+PK__HOA_DON__2725A6E0A38CE512          1 HOA_DON
+PK__HOI_VIEN__2725A6D2AA5B5448         1 HOI_VIEN
+UQ__HOI_VIEN__A955A0AA0CC8D6D1         2 HOI_VIEN
+PK__KINH_DOA__F557DE8FC5A99BD0         1 KINH_DOANH_SAN_PHAM
+PK__LICH_PT__C4433AAF001A2AD8          1 LICH_PT
+PK__LICH_SU___17CE87506B71CDA6         1 LICH_SU_CONG_TAC
+PK__LICH_SU___BFA140AC99A63CCF         1 LICH_SU_HANG
+UX_RB_HangMo                           2 LICH_SU_HANG
+PK__LICH_SU___BFA13174FE89B5F8         1 LICH_SU_LUONG
+PK__LUOT_CHE__5085DB1390D74D8D         1 LUOT_CHECK_IN
+UX_RB_CheckInMo                        2 LUOT_CHECK_IN
+PK__NHAN_VIE__2725D70AB5F2BD79         1 NHAN_VIEN
+PK__NHAT_KY___DDE9FE74C11E9CA4         1 NHAT_KY_SUA_CHECK_IN
+PK__NV_CHINH__BFA168707691EBDB         1 NV_CHINH_SACH_HOA_HONG
+PK__SAN_PHAM__2725081CB7F9BE7E         1 SAN_PHAM
+PK__SP_CHINH__1CDF90E8EE6A2B54         1 SP_CHINH_SACH_HOA_HONG
+PK__SU_DUNG___73EF96E9026B857A         1 SU_DUNG_DICH_VU
+PK__TON_KHO__F557DE8FA6711470          1 TON_KHO
+
+
