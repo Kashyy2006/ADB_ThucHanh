@@ -1,0 +1,19 @@
+Changed database context to 'FitLife_TV2_W3Log'.
+MaHV	KetQua
+999000001	OK
+MaCaTest	UserTest	MoTa	KyVong	ThucTe	TrangThai	ChiTietLoi
+SEC-01	u_test_letan	SELECT dbo.v_UV_LeTan_HoiVien	ALLOW	ALLOW	PASS	Doc thanh cong 120 dong
+SEC-02	u_test_letan	EXEC dbo.usp_TV2_DangKyHoiVien (ROLLBACK)	ALLOW	ALLOW	PASS	Ghi qua SP thanh cong va da ROLLBACK
+SEC-03	u_test_hoivien	SELECT dbo.v_UV_HoiVien_HoSoVaGoi	ALLOW	ALLOW	PASS	Doc thanh cong 1 dong (CCCD da che)
+SEC-04	u_test_hlv	SELECT dbo.v_UV_HLV_LichDay	ALLOW	ALLOW	PASS	Doc thanh cong 21 buoi day
+SEC-05	u_test_quanly	SELECT dbo.v_UV_QuanLy_DoanhThuThang	ALLOW	ALLOW	PASS	Doc thanh cong 71 dong doanh thu thang
+SEC-06	u_test_quanly	SELECT dbo.fn_RB_LapDay (ty le lap day)	ALLOW	ALLOW	PASS	Doc thanh cong 1 dong
+SEC-07	u_test_letan	SELECT truc tiep dbo.LICH_SU_LUONG	DENY	DENY	PASS	Msg 229: The SELECT permission was denied on the object 'LICH_SU_LUONG', database 'FitLife_TV2_W3Log', schema 'dbo'.
+SEC-08	u_test_letan	SELECT dbo.v_UV_QuanLy_DoanhThuThang	DENY	DENY	PASS	Msg 229: The SELECT permission was denied on the object 'v_UV_QuanLy_DoanhThuThang', database 'FitLife_TV2_W3Log', schema 'dbo'.
+SEC-09	u_test_letan	DELETE truc tiep dbo.HOI_VIEN	DENY	DENY	PASS	Msg 229: The SELECT permission was denied on the object 'HOI_VIEN', database 'FitLife_TV2_W3Log', schema 'dbo'.
+SEC-10	u_test_hoivien	SELECT truc tiep dbo.HOI_VIEN	DENY	DENY	PASS	Msg 229: The SELECT permission was denied on the object 'HOI_VIEN', database 'FitLife_TV2_W3Log', schema 'dbo'.
+SEC-11	u_test_hoivien	EXEC dbo.usp_TV2_XacNhanThanhToan	DENY	DENY	PASS	Msg 229: The EXECUTE permission was denied on the object 'usp_TV2_XacNhanThanhToan', database 'FitLife_TV2_W3Log', schema 'dbo'.
+SEC-12	u_test_hlv	SELECT dbo.v_UV_LeTan_HoiVien (co CCCD)	DENY	DENY	PASS	Msg 229: The SELECT permission was denied on the object 'v_UV_LeTan_HoiVien', database 'FitLife_TV2_W3Log', schema 'dbo'.
+SEC-13	u_test_hlv	EXEC dbo.usp_KiemKeTon	DENY	DENY	PASS	Msg 229: The EXECUTE permission was denied on the object 'usp_KiemKeTon', database 'FitLife_TV2_W3Log', schema 'dbo'.
+SEC-14	u_test_quanly	UPDATE truc tiep dbo.HOA_DON	DENY	DENY	PASS	Msg 229: The SELECT permission was denied on the object 'HOA_DON', database 'FitLife_TV2_W3Log', schema 'dbo'.
+SUCCESS: 07_views_security.sql; batches=35; database=FitLife_TV2_W3Log; server=.\SQLEXPRESS
