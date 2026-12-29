@@ -1,0 +1,80 @@
+=== SQL SERVER ENVIRONMENT ===
+
+
+SqlVersion       : Microsoft SQL Server 2025 (RTM) - 17.0.1000.7 (X64) 
+                   	Oct 21 2025 12:05:57 
+                   	Copyright (C) 2025 Microsoft Corporation
+                   	Enterprise Evaluation Edition (64-bit) on Windows 10 Home Single Language 10.0 <X64> (Build 19045: ) (Hypervisor)
+                   
+Edition          : Enterprise Evaluation Edition (64-bit)
+ProductLevel     : RTM
+cpu_count        : 16
+PhysicalMemoryMB : 16051
+RowError         : 
+RowState         : Unchanged
+Table            : {System.Data.DataRow}
+ItemArray        : {Microsoft SQL Server 2025 (RTM) - 17.0.1000.7 (X64) 
+                   	Oct 21 2025 12:05:57 
+                   	Copyright (C) 2025 Microsoft Corporation
+                   	Enterprise Evaluation Edition (64-bit) on Windows 10 Home Single Language 10.0 <X64> (Build 19045: ) (Hypervisor)
+                   , Enterprise Evaluation Edition (64-bit), RTM, 16...}
+HasErrors        : False
+
+
+
+
+Run Timestamp: 2026-12-29 10:24:31 +07:00
+Scales: SMALL, MEDIUM, LARGE; MeasuredRuns: 3 (+1 warm-up per transaction)
+=== INDEX CATALOG ON PA2 (LARGE) ===
+
+TableName              IndexName                       type_desc   
+---------              ---------                       ---------   
+CHECK_IN_PT            PK__CHECK_IN__5085DB13AB4EA4C5  CLUSTERED   
+CHECK_IN_PT            IX_CHECK_IN_PT_MaLichPT         NONCLUSTERED
+CHECK_IN_TU_DO         PK__CHECK_IN__5085DB1365BAB9DE  CLUSTERED   
+CHECK_IN_TU_DO         IX_CHECK_IN_TU_DO_MaGoiMua      NONCLUSTERED
+CHI_NHANH              PK__CHI_NHAN__27258E0EC193C7B4  CLUSTERED   
+CHI_NHANH_DICH_VU      PK__CHI_NHAN__4557D66B3CCA23C9  CLUSTERED   
+CHI_TIET_HOA_DON       PK__CHI_TIET__E9531BC2A30A9CA8  CLUSTERED   
+DANH_GIA_PT            PK__DANH_GIA__C4433AAFB3D91A8D  CLUSTERED   
+DICH_VU                PK__DICH_VU__2725865708A558B2   CLUSTERED   
+GIAO_DICH_DIEM         PK__GIAO_DIC__2725A6E0CA3D85F0  CLUSTERED   
+GIAO_DICH_THANH_TOAN   PK__GIAO_DIC__2725AE81B17F1C38  CLUSTERED   
+GIAO_DICH_THANH_TOAN   UX_ThanhToan_HinhThuc_ThamChieu NONCLUSTERED
+GIAO_DICH_THANH_TOAN   UX_RB_ThuThanhCong              NONCLUSTERED
+GIAO_DICH_THANH_TOAN   IX_GDTT_MaHD                    NONCLUSTERED
+GOI_DA_MUA             PK__GOI_DA_M__6D2C528C6F65CD6A  CLUSTERED   
+GOI_DA_MUA             IX_GOI_DA_MUA_HoaDon            NONCLUSTERED
+GOI_DICH_VU            PK__GOI_DICH__3CD30F69CE34D631  CLUSTERED   
+HANG_HOI_VIEN          PK__HANG_HOI__19C0DB1D2C77F6B3  CLUSTERED   
+HANG_HOI_VIEN          UX_RB_TenHang                   NONCLUSTERED
+HOA_DON                PK__HOA_DON__2725A6E0A1F4A3A1   CLUSTERED   
+HOA_DON                IX_HOA_DON_MaHV                 NONCLUSTERED
+HOA_DON                IX_HOA_DON_DoanhThu             NONCLUSTERED
+HOI_VIEN               PK__HOI_VIEN__2725A6D2E9FCCC5E  CLUSTERED   
+HOI_VIEN               UQ__HOI_VIEN__A955A0AA846E04BD  NONCLUSTERED
+KINH_DOANH_SAN_PHAM    PK__KINH_DOA__F557DE8FE1EA126D  CLUSTERED   
+LICH_PT                PK__LICH_PT__C4433AAF9B705399   CLUSTERED   
+LICH_PT                IX_LICH_PT_MaGoiMua             NONCLUSTERED
+LICH_PT                IX_LICH_PT_HLV_Gio              NONCLUSTERED
+LICH_SU_CONG_TAC       PK__LICH_SU___17CE87508DF6A390  CLUSTERED   
+LICH_SU_HANG           PK__LICH_SU___BFA140AC5E0C99EB  CLUSTERED   
+LICH_SU_HANG           UX_RB_HangMo                    NONCLUSTERED
+LICH_SU_LUONG          PK__LICH_SU___BFA13174E358629D  CLUSTERED   
+LUOT_CHECK_IN          PK__LUOT_CHE__5085DB13188A5F14  CLUSTERED   
+LUOT_CHECK_IN          UX_RB_CheckInMo                 NONCLUSTERED
+LUOT_CHECK_IN          IX_LUOT_CHECK_IN_CN_Gio         NONCLUSTERED
+NHAN_VIEN              PK__NHAN_VIE__2725D70A278B0BEA  CLUSTERED   
+NHAT_KY_SUA_CHECK_IN   PK__NHAT_KY___DDE9FE744E86B989  CLUSTERED   
+NV_CHINH_SACH_HOA_HONG PK__NV_CHINH__BFA168706C60F1B6  CLUSTERED   
+SAN_PHAM               PK__SAN_PHAM__2725081C2DBDA60E  CLUSTERED   
+SP_CHINH_SACH_HOA_HONG PK__SP_CHINH__1CDF90E8FA02EF7F  CLUSTERED   
+SU_DUNG_DICH_VU        PK__SU_DUNG___73EF96E9DC478679  CLUSTERED   
+SU_DUNG_DICH_VU        IX_SU_DUNG_DV_MaGoiMua          NONCLUSTERED
+TK_DOANH_THU_THANG     PK__TK_DOANH__7A2B7B18F00CE483  CLUSTERED   
+TON_KHO                PK__TON_KHO__F557DE8FCB1F169E   CLUSTERED   
+
+
+
+=== END-TO-END SMOKE TEST (01 -> 08 ON LARGE) ===
+Status: PASS (01_schema -> 02_constraints -> 03_seed[LARGE] -> 04_procedures -> 06_optimization -> 07_views_security -> 08_benchmark -> 04_postcheck)
